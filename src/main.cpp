@@ -3,10 +3,10 @@
 #include <fstream>
 
 int main() {
-
     // Open the sample file
     std::ifstream file("examples/sass.txt", std::ios::binary);
-
+    // Create an output file stream to write the copied content
+    std::ofstream output("examples/copy.txt", std::ios::binary);
     // Check if file opened successfully
     if (!file.is_open()) {
         std::cerr << "Error: Could not open file\n";
@@ -22,18 +22,29 @@ int main() {
 
         unsigned char value = static_cast<unsigned char>(byte);
 
-        // test 1 also printing charcters
-        // this line prints characters, but it may not be visible for non-printable characters
-        std::cout << value << '\n';
+        // // test 1 also printing charcters
+        // // this line prints characters, but it may not be visible for non-printable characters
+        // std::cout << value << ':' << frequency[value] << '\n';
+        output.put(byte);
 
-        // this mf line prints the integer value of the byte, which is more reliable for non-printable characters
-        std::cout << static_cast<int>(value) << '\n';
 
+        // // // this mf line prints the integer value of the byte, which is more reliable for non-printable characters
+        // // std::cout << static_cast<int>(value) << '\n';
+
+        frequency[value]++;
         count++;
     }
 
-    std::cout << "Total bytes: " << count << '\n';
+    for (int i = 0; i < 256; i++) {
+    if (frequency[i] > 0) {             // Print character and frequency
+        std::cout << static_cast<char>(i)
+            << ':' << frequency[i] << '\n';
+        
+        }
+    }
 
+
+    std::cout << "Total bytes: " << count << '\n';
     file.close();
 
     return 0;

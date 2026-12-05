@@ -51,17 +51,50 @@
 // }
 
 
+// #include <iostream>
+// #include "huffman.hpp"
+
+// int main() {
+
+//     Node* node = new Node('a', 5);
+
+//     std::cout << "Character: " << node->byte << '\n';
+//     std::cout << "Frequency: " << node->frequency << '\n';
+
+//     delete node;
+
+//     return 0;
+// }
+
+
 #include <iostream>
 #include "huffman.hpp"
 
 int main() {
 
-    Node* node = new Node('a', 5);
+    std::priority_queue<
+        Node*,
+        std::vector<Node*>,
+        Compare
+    > pq;
 
-    std::cout << "Character: " << node->byte << '\n';
-    std::cout << "Frequency: " << node->frequency << '\n';
+    pq.push(new Node('a', 5));
+    pq.push(new Node('b', 2));
+    pq.push(new Node('c', 1));
+    pq.push(new Node('d', 4));
 
-    delete node;
+    while (!pq.empty()) {
+
+        Node* current = pq.top();
+        pq.pop();
+
+        std::cout << current->byte
+                  << " : "
+                  << current->frequency
+                  << '\n';
+
+        delete current;
+    }
 
     return 0;
 }

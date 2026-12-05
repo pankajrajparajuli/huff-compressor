@@ -8,12 +8,6 @@
 #include <string>
 
 
-void generateCodes(
-    const Node* root,
-    std::string code,
-    std::string codes[256]
-);
-
 // Represents a Huffman tree node
 struct Node {
 
@@ -37,6 +31,14 @@ struct Node {
           left(l),
           right(r) {}
 };
+
+
+void generateCodes(
+    const Node* root,
+    std::string code,
+    std::string codes[256]
+);
+
 
 // Custom priority ordering
 struct Compare {

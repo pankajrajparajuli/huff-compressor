@@ -67,34 +67,54 @@
 // }
 
 
-#include <iostream>
-#include "huffman.hpp"
+// #include <iostream>
+// #include "huffman.hpp"
+
+// int main() {
+
+//     std::priority_queue<
+//         Node*,
+//         std::vector<Node*>,
+//         Compare
+//     > pq;
+
+//     pq.push(new Node('a', 5));
+//     pq.push(new Node('b', 2));
+//     pq.push(new Node('c', 1));
+//     pq.push(new Node('d', 4));
+
+//     while (!pq.empty()) {
+
+//         Node* current = pq.top();
+//         pq.pop();
+
+//         std::cout << current->byte
+//                   << " : "
+//                   << current->frequency
+//                   << '\n';
+
+//         delete current;
+//     }
+
+//     return 0;
+// }
+
+
+#include "bit_writer.hpp"
+
+#include <fstream>
 
 int main() {
 
-    std::priority_queue<
-        Node*,
-        std::vector<Node*>,
-        Compare
-    > pq;
+    std::ofstream file("test.bin", std::ios::binary);
 
-    pq.push(new Node('a', 5));
-    pq.push(new Node('b', 2));
-    pq.push(new Node('c', 1));
-    pq.push(new Node('d', 4));
+    BitWriter writer(file);
 
-    while (!pq.empty()) {
+    writer.writeCode("101");
 
-        Node* current = pq.top();
-        pq.pop();
+    writer.finish();
 
-        std::cout << current->byte
-                  << " : "
-                  << current->frequency
-                  << '\n';
-
-        delete current;
-    }
+    file.close();
 
     return 0;
 }

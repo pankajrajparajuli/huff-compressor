@@ -5,11 +5,18 @@
 #include <cstdint>
 #include <queue>
 #include <vector>
+#include <string>
 
+
+void generateCodes(
+    const Node* root,
+    std::string code,
+    std::string codes[256]
+);
+
+// Represents a Huffman tree node
 struct Node {
 
-    Node* buildTree(const uint64_t freq[256]);
-    
     unsigned char byte;
     uint64_t frequency;
 
@@ -37,5 +44,8 @@ struct Compare {
         return a->frequency > b->frequency;
     }
 };
+
+// Build Huffman tree
+Node* buildTree(const uint64_t freq[256]);
 
 #endif

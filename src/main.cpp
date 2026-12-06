@@ -1,6 +1,7 @@
 #include "codec.hpp"
 
 #include <filesystem>
+#include <iomanip>
 #include <iostream>
 #include <string>
 
@@ -26,11 +27,13 @@ int main(int argc, char* argv[]) {
             << "Usage:\n"
             << "  huff compress <input> [output]\n"
             << "  huff decompress <input> [output]\n"
+            << "  huff info <file.huf>\n"
             << "  huff --help\n"
             << "  huff --version\n\n"
             << "Commands:\n"
             << "  compress      Compress a file (defaults to <stem>.huf)\n"
-            << "  decompress    Decompress a file (restores original extension)\n\n"
+            << "  decompress    Decompress a file (restores original extension)\n"
+            << "  info          Inspect HUF1 metadata without decompressing\n\n"
             << "Options:\n"
             << "  -h, --help    Show help\n"
             << "  -V, --version Show version\n";
@@ -60,6 +63,33 @@ int main(int argc, char* argv[]) {
     if (command == "decompress") {
         std::string outputPath = (argc == 4) ? argv[3] : "";
         return decompressFile(inputPath, outputPath) ? 0 : 1;
+    }
+
+    if (command == "info") {
+        if (argc != 3) {
+            std::cerr << "Usage: huff info <file.huf>\n";
+            return 1;
+        }
+        HufInfo info;
+        if (!inspectFile(inputPath, info)) {
+            return 1;
+        }
+
+        double savingsPct = 0.0;
+        if (info.uncompressedSize > 0) {
+            savingsPct = (1.0 - static_cast<double>(info.compressedSize) /
+                                  static_cast<double>(info.uncompressedSize)) * 100.0;
+        }
+
+        std::cout
+            << "File:              " << inputPath << '\n'
+            << "Extension:         " << (info.extension.empty() ? "(none)" : info.extension) << '\n'
+            << "Unique symbols:    " << info.uniqueSymbols << '\n'
+            << "Uncompressed size: " << info.uncompressedSize << " bytes\n"
+            << "Compressed size:   " << info.compressedSize << " bytes\n"
+            << std::fixed << std::setprecision(2)
+            << "Space savings:     " << savingsPct << "%\n";
+        return 0;
     }
 
     std::cerr << "Unknown command: " << command << '\n';

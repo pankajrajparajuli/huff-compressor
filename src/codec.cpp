@@ -14,6 +14,19 @@ namespace fs = std::filesystem;
 
 namespace {
 
+struct PartialOutputGuard {
+    fs::path path;
+    bool existedBefore = false;
+    bool committed = false;
+
+    ~PartialOutputGuard() {
+        if (!committed && !path.empty() && !existedBefore) {
+            std::error_code ec;
+            fs::remove(path, ec);
+        }
+    }
+};
+
 // Write a uint16_t in little-endian format
 bool writeUint16(std::ostream& out, uint16_t value) {
     for (int i = 0; i < 2; i++) {
@@ -89,6 +102,99 @@ std::string resolveDecompressOutputPath(
     }
 
     return basePath.string();
+}
+
+bool readHeaderMetadata(
+    std::istream& input,
+    std::string& storedExt,
+    uint16_t& uniqueCount,
+    uint64_t freq[256],
+    uint64_t& originalSize
+) {
+    char magic[4];
+
+    if (!input.read(magic, sizeof(magic))) {
+        std::cerr << "Invalid or incomplete compressed file\n";
+        return false;
+    }
+
+    if (
+        magic[0] != 'H' ||
+        magic[1] != 'U' ||
+        magic[2] != 'F' ||
+        magic[3] != '1'
+    ) {
+        std::cerr << "Invalid file format\n";
+        return false;
+    }
+
+    char extLenCh;
+    if (!input.get(extLenCh)) {
+        std::cerr << "Invalid or incomplete header\n";
+        return false;
+    }
+
+    uint8_t extLen = static_cast<uint8_t>(static_cast<unsigned char>(extLenCh));
+    storedExt.assign(extLen, '\0');
+    if (extLen > 0 && !input.read(storedExt.data(), extLen)) {
+        std::cerr << "Incomplete extension metadata\n";
+        return false;
+    }
+
+    if (!readUint16(input, uniqueCount) || uniqueCount > 256) {
+        std::cerr << "Invalid frequency table\n";
+        return false;
+    }
+
+    for (int i = 0; i < 256; i++) {
+        freq[i] = 0;
+    }
+    originalSize = 0;
+
+    int previousByte = -1;
+
+    for (uint16_t i = 0; i < uniqueCount; i++) {
+        char ch;
+
+        if (!input.get(ch)) {
+            std::cerr << "Incomplete frequency table\n";
+            return false;
+        }
+
+        unsigned char byte = static_cast<unsigned char>(ch);
+
+        if (static_cast<int>(byte) <= previousByte) {
+            std::cerr << "Invalid frequency table ordering\n";
+            return false;
+        }
+
+        previousByte = byte;
+
+        uint64_t frequency;
+
+        if (!readUint64(input, frequency) || frequency == 0) {
+            std::cerr << "Invalid frequency value\n";
+            return false;
+        }
+
+        if (
+            frequency >
+            std::numeric_limits<uint64_t>::max() - originalSize
+        ) {
+            std::cerr << "Original file size overflow\n";
+            return false;
+        }
+
+        freq[byte] = frequency;
+        originalSize += frequency;
+    }
+
+    if (originalSize == 0 && uniqueCount != 0) {
+        std::cerr << "Invalid empty file metadata\n";
+        return false;
+    }
+
+    return true;
 }
 
 } // namespace
@@ -256,35 +362,12 @@ bool decompressFile(
         return false;
     }
 
-    // 1. Read magic signature
-    char magic[4];
+    std::string storedExt;
+    uint16_t uniqueCount = 0;
+    uint64_t freq[256] = {};
+    uint64_t originalSize = 0;
 
-    if (!input.read(magic, sizeof(magic))) {
-        std::cerr << "Invalid or incomplete compressed file\n";
-        return false;
-    }
-
-    if (
-        magic[0] != 'H' ||
-        magic[1] != 'U' ||
-        magic[2] != 'F' ||
-        magic[3] != '1'
-    ) {
-        std::cerr << "Invalid file format\n";
-        return false;
-    }
-
-    // 1b. Read stored original file extension
-    char extLenCh;
-    if (!input.get(extLenCh)) {
-        std::cerr << "Invalid or incomplete header\n";
-        return false;
-    }
-
-    uint8_t extLen = static_cast<uint8_t>(static_cast<unsigned char>(extLenCh));
-    std::string storedExt(extLen, '\0');
-    if (extLen > 0 && !input.read(storedExt.data(), extLen)) {
-        std::cerr << "Incomplete extension metadata\n";
+    if (!readHeaderMetadata(input, storedExt, uniqueCount, freq, originalSize)) {
         return false;
     }
 
@@ -294,63 +377,6 @@ bool decompressFile(
         storedExt
     );
 
-    // 2. Read number of unique bytes
-    uint16_t uniqueCount;
-
-    if (!readUint16(input, uniqueCount) || uniqueCount > 256) {
-        std::cerr << "Invalid frequency table\n";
-        return false;
-    }
-
-    // 3. Read frequency table
-    uint64_t freq[256] = {};
-
-    uint64_t originalSize = 0;
-
-    int previousByte = -1;
-
-    for (uint16_t i = 0; i < uniqueCount; i++) {
-        char ch;
-
-        if (!input.get(ch)) {
-            std::cerr << "Incomplete frequency table\n";
-            return false;
-        }
-
-        unsigned char byte = static_cast<unsigned char>(ch);
-
-        if (static_cast<int>(byte) <= previousByte) {
-            std::cerr << "Invalid frequency table ordering\n";
-            return false;
-        }
-
-        previousByte = byte;
-
-        uint64_t frequency;
-
-        if (!readUint64(input, frequency) || frequency == 0) {
-            std::cerr << "Invalid frequency value\n";
-            return false;
-        }
-
-        if (
-            frequency >
-            std::numeric_limits<uint64_t>::max() - originalSize
-        ) {
-            std::cerr << "Original file size overflow\n";
-            return false;
-        }
-
-        freq[byte] = frequency;
-        originalSize += frequency;
-    }
-
-    // 4. Validate empty file metadata
-    if (originalSize == 0 && uniqueCount != 0) {
-        std::cerr << "Invalid empty file metadata\n";
-        return false;
-    }
-
     // 5. Rebuild Huffman tree
     Node* root = buildTree(freq);
 
@@ -359,7 +385,15 @@ bool decompressFile(
         return false;
     }
 
-    // 6. Open restored output
+    // 6. Track pre-existing file state & open restored output
+    std::error_code existsEc;
+    fs::path outFsPath(resolvedOutputPath);
+    PartialOutputGuard guard{
+        outFsPath,
+        fs::exists(outFsPath, existsEc),
+        false
+    };
+
     std::ofstream output(resolvedOutputPath, std::ios::binary);
 
     if (!output) {
@@ -445,7 +479,41 @@ bool decompressFile(
         return false;
     }
 
+    guard.committed = true;
     std::cout << "Decompression completed successfully!\n";
 
+    return true;
+}
+
+bool inspectFile(
+    const std::string& inputPath,
+    HufInfo& info
+) {
+    std::error_code ec;
+    const uintmax_t fileSize = fs::file_size(inputPath, ec);
+    if (ec) {
+        std::cerr << "Error opening compressed file\n";
+        return false;
+    }
+
+    std::ifstream input(inputPath, std::ios::binary);
+    if (!input) {
+        std::cerr << "Error opening compressed file\n";
+        return false;
+    }
+
+    std::string storedExt;
+    uint16_t uniqueCount = 0;
+    uint64_t freq[256] = {};
+    uint64_t originalSize = 0;
+
+    if (!readHeaderMetadata(input, storedExt, uniqueCount, freq, originalSize)) {
+        return false;
+    }
+
+    info.extension = std::move(storedExt);
+    info.uniqueSymbols = uniqueCount;
+    info.uncompressedSize = originalSize;
+    info.compressedSize = static_cast<uint64_t>(fileSize);
     return true;
 }

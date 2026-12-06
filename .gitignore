@@ -57,3 +57,9 @@ out/
 *.huf
 restored.*
 .DS_Store
+
+/tests
+/examples
+build/
+*.o
+*.huf

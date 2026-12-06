@@ -12,7 +12,7 @@ bool compressFile(
 // Decompress a Huffman-encoded file
 bool decompressFile(
     const std::string& inputPath,
-    const std::string& outputPath
+    const std::string& outputPath = ""
 );
 
 #endif // CODEC_HPP

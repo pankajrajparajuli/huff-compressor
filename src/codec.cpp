@@ -4,10 +4,13 @@
 #include "bit_reader.hpp"
 
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <limits>
 #include <string>
+
+namespace fs = std::filesystem;
 
 namespace {
 
@@ -65,6 +68,27 @@ bool readUint64(std::istream& in, uint64_t& value) {
     }
 
     return true;
+}
+
+std::string resolveDecompressOutputPath(
+    const std::string& inputPath,
+    const std::string& outputPath,
+    const std::string& storedExt
+) {
+    if (!outputPath.empty()) {
+        return outputPath;
+    }
+
+    fs::path inPath(inputPath);
+    fs::path basePath = (inPath.extension() == ".huf")
+        ? (inPath.parent_path() / inPath.stem())
+        : fs::path(inputPath + ".out");
+
+    if (!storedExt.empty()) {
+        basePath += storedExt;
+    }
+
+    return basePath.string();
 }
 
 } // namespace
@@ -141,6 +165,18 @@ bool compressFile(
     const char magic[] = {'H', 'U', 'F', '1'};
 
     output.write(magic, sizeof(magic));
+
+    // 7b. Write original file extension (length-prefixed)
+    std::string ext = fs::path(inputPath).extension().string();
+    if (ext.size() > 255) {
+        ext = ext.substr(0, 255);
+    }
+
+    uint8_t extLen = static_cast<uint8_t>(ext.size());
+    output.put(static_cast<char>(extLen));
+    if (extLen > 0) {
+        output.write(ext.data(), extLen);
+    }
 
     // 8. Write number of unique bytes
     if (!writeUint16(output, uniqueCount)) {
@@ -238,6 +274,26 @@ bool decompressFile(
         return false;
     }
 
+    // 1b. Read stored original file extension
+    char extLenCh;
+    if (!input.get(extLenCh)) {
+        std::cerr << "Invalid or incomplete header\n";
+        return false;
+    }
+
+    uint8_t extLen = static_cast<uint8_t>(static_cast<unsigned char>(extLenCh));
+    std::string storedExt(extLen, '\0');
+    if (extLen > 0 && !input.read(storedExt.data(), extLen)) {
+        std::cerr << "Incomplete extension metadata\n";
+        return false;
+    }
+
+    const std::string resolvedOutputPath = resolveDecompressOutputPath(
+        inputPath,
+        outputPath,
+        storedExt
+    );
+
     // 2. Read number of unique bytes
     uint16_t uniqueCount;
 
@@ -304,7 +360,7 @@ bool decompressFile(
     }
 
     // 6. Open restored output
-    std::ofstream output(outputPath, std::ios::binary);
+    std::ofstream output(resolvedOutputPath, std::ios::binary);
 
     if (!output) {
         std::cerr << "Error opening output file\n";

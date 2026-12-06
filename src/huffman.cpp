@@ -1,6 +1,9 @@
 
 #include "huffman.hpp"
 
+#include <queue>
+#include <vector>
+
 void generateCodes(
     const Node* root,
     std::string code,
@@ -30,6 +33,7 @@ void generateCodes(
     generateCodes(root->right, code + "1", codes);
 }
 
+
 Node* buildTree(const uint64_t freq[256]) {
 
     // 1. Create priority queue
@@ -38,7 +42,6 @@ Node* buildTree(const uint64_t freq[256]) {
         std::vector<Node*>,
         Compare
     > pq;
-
 
     // 2. Insert leaf nodes
     for (int i = 0; i < 256; i++) {
@@ -55,7 +58,6 @@ Node* buildTree(const uint64_t freq[256]) {
         pq.push(node);
     }
 
-
     // 3. Combine the two smallest nodes
     while (pq.size() > 1) {
 
@@ -70,11 +72,24 @@ Node* buildTree(const uint64_t freq[256]) {
         pq.push(parent);
     }
 
-
     // 4. Return root
     if (pq.empty()) {
         return nullptr;
     }
 
     return pq.top();
+}
+
+
+// 5. Free Huffman tree
+void freeTree(Node* root) {
+
+    if (root == nullptr) {
+        return;
+    }
+
+    freeTree(root->left);
+    freeTree(root->right);
+
+    delete root;
 }
